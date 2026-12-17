@@ -58,12 +58,13 @@ input,select{width:100%;min-width:0;min-height:48px;background:var(--card);borde
 .rank-pos.top1{background:var(--gold);color:#201800}
 .rank-pos.top2{background:#cfd5df;color:#14161a}
 .rank-pos.top3{background:#d89b6c;color:#14161a}
+.code-box{display:inline-block;padding:6px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font:700 22px/1.1 var(--d);letter-spacing:.08em;text-transform:uppercase}
 svg{display:block;width:100%;height:auto;background:var(--card);border-radius:14px}
 svg text{fill:var(--mut);font:12px var(--t)}
 .meter{display:grid;grid-template-columns:78px minmax(0,1fr) 30px;gap:8px;align-items:center;margin-bottom:8px}
 .meter div{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.meter i{display:block;height:100%}
 .check{display:flex;gap:12px;align-items:center;min-height:44px}.check input{width:22px;min-height:22px;flex:none}
-.row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1;min-width:0}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
 #dock{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -91,7 +92,7 @@ textarea{width:100%;height:160px;background:var(--card);color:var(--fg);border:1
 <div id="dock"><div><div id="timer" hidden></div><nav id="nav"></nav></div></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDDLqa8wc6F8hFZwG63XMOCrsGITvFXyBo",
@@ -201,7 +202,7 @@ function figure(x,still){
 }
 let guide=null,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let logs=new Map(),prefs={},loaded=false,queue={};
-let session=null,rankingList=[],rankMode='max',rankEx='Press banca';
+let session=null,rankingList=[],rankMode='max',rankEx='Press banca',joinCodeInput='';
 let tab='hoy',current=null,rut=0,editing=false,group='Todos',query='',metric='kg',form={kg:'20',reps:'10'},flash='',dump='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('es-ES',{useGrouping:false});
@@ -226,6 +227,14 @@ const top=v=>Math.max(...v.s.map(s=>+s[0]));
 const vol=list=>list.reduce((a,v)=>a+v.s.reduce((b,s)=>b+s[0]*s[1],0),0);
 const sets=list=>list.reduce((a,v)=>a+v.s.length,0);
 const kilos=n=>Math.round(n).toLocaleString('es-ES');
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9-]/g,'').trim();
+const makeCode=()=>{
+ const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ let out='CRX-';
+ for(let i=0;i<4;i++)out+=chars[Math.floor(Math.random()*chars.length)];
+ return out;
+};
+const groupCode=()=>normCode(prefs.groupCode||'');
 
 let db=null,rankCol=null,unsubRank=null;
 try{
@@ -273,6 +282,7 @@ function buildSummary(){
  return {
   id:session.id,
   name:session.name,
+  groupCode:groupCode(),
   weekKg:Math.round(vol(week)),
   weekSets:sets(week),
   totalKg:Math.round(vol(L)),
@@ -296,7 +306,7 @@ function startRankingListener(){
   const list=[];
   snap.forEach(d=>{
    const val=d.data();
-   if(val&&(val.name||d.id))list.push({id:d.id,name:val.name||d.id,weekKg:+val.weekKg||0,weekSets:+val.weekSets||0,totalKg:+val.totalKg||0,records:val.records||{},updatedAt:val.updatedAt||''});
+   if(val&&(val.name||d.id))list.push({id:d.id,name:val.name||d.id,groupCode:normCode(val.groupCode||''),weekKg:+val.weekKg||0,weekSets:+val.weekSets||0,totalKg:+val.totalKg||0,records:val.records||{},updatedAt:val.updatedAt||''});
   });
   rankingList=list;
   if(session&&tab==='rk'&&current===null&&!['INPUT','SELECT'].includes(document.activeElement?.tagName))render();
@@ -311,6 +321,28 @@ function saveLog(id,v){
 function savePrefs(p){
  prefs={...prefs,...p};
  local.write();
+}
+
+function generateGroupCode(){
+ const code=makeCode();
+ joinCodeInput=code;
+ savePrefs({groupCode:code});
+ syncRanking();
+ say('Código generado: '+code+'. Compártelo con tus amigos.');
+ render();
+}
+
+function joinGroupCode(raw){
+ const code=normCode(raw);
+ if(code.length<4){
+  say('Escribe un código válido (por ejemplo CRX-7A3K).');
+  return;
+ }
+ joinCodeInput=code;
+ savePrefs({groupCode:code});
+ syncRanking();
+ say('Te has unido al código '+code+'.');
+ render();
 }
 
 function loginUser(rawId,rawName,rawEmail,pin){
@@ -430,15 +462,33 @@ function exercises(){
  <label class="check"><input type="checkbox" id="nbar">Se hace con barra</label><button class="primary">Crear</button></form>`;
 }
 function rankingView(){
- const allEx=[...new Set([...Object.keys(BASE),...Object.keys(prefs.ex||{}),...rankingList.flatMap(u=>Object.keys(u.records||{}))])].sort((a,b)=>a.localeCompare(b,'es'));
+ const code=groupCode();
+ const members=code?rankingList.filter(u=>u.groupCode===code):[];
+ const allEx=[...new Set([...Object.keys(BASE),...Object.keys(prefs.ex||{}),...members.flatMap(u=>Object.keys(u.records||{}))])].sort((a,b)=>a.localeCompare(b,'es'));
  if(!allEx.includes(rankEx)&&allEx.length)rankEx=allEx[0];
- const scored=rankingList.map(u=>{
+ const scored=members.map(u=>{
   const val=rankMode==='week'?u.weekKg:(+(u.records?.[rankEx]||0));
   return {...u,score:val};
  }).filter(u=>u.score>0||u.id===session.id).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'es'));
 
- return `<h1>Ranking</h1><p class="mut" style="margin-top:6px">Posiciones en vivo con tus amigos en Firestore.</p>
- <div class="tabs" style="margin-top:12px">
+ return `<h1>Ranking</h1><p class="mut" style="margin-top:6px">Ranking privado con código: solo compites con quienes usen el mismo código.</p>
+ <div class="card" style="margin-top:12px">
+  <div class="topbar">
+   <span class="mut">Código de grupo actual</span>
+   ${code?`<span class="code-box">${esc(code)}</span>`:'<span class="pill">Sin código</span>'}
+  </div>
+  <div class="row">
+   <button data-gencode>${code?'Generar nuevo código':'Generar código'}</button>
+   ${code?'<button data-copycode>Copiar código</button>':''}
+  </div>
+  <label class="mut" for="joincode" style="display:block;margin-top:12px">Unirse al ranking de un amigo</label>
+  <div class="row" style="margin-top:4px">
+   <input id="joincode" maxlength="16" placeholder="Ej. CRX-7A3K" value="${esc(joinCodeInput)}" style="text-transform:uppercase">
+   <button data-joincode style="flex:0 0 auto">Unirse</button>
+  </div>
+ </div>
+ ${!code?`<div class="card" style="margin-top:12px"><p class="mut">Pulsa <strong>Generar código</strong> para crear tu grupo e invitar a tus amigos, o escribe el código de un amigo y pulsa <strong>Unirse</strong>.</p></div>`:`
+ <div class="tabs" style="margin-top:14px">
   <button data-rmode="max" aria-pressed="${rankMode==='max'}">Récord por ejercicio</button>
   <button data-rmode="week" aria-pressed="${rankMode==='week'}">Kilos esta semana</button>
  </div>
@@ -454,7 +504,7 @@ function rankingView(){
    </div>
    <span class="num">${fmt(u.score)} kg</span>
   </div>`;
- }).join(''):'<div class="card"><p class="mut">Aún no hay marcas subidas. Apunta una serie para aparecer en el ranking.</p></div>'}</div>`;
+ }).join(''):'<div class="card"><p class="mut">Aún no hay marcas en este código. Apunta una serie o sincroniza para aparecer.</p></div>'}</div>`}`;
 }
 function progress(){
  const L=all(),mon=monday(today()),weeks=[...Array(8)].map((_,i)=>plus(mon,(i-7)*7));
@@ -462,7 +512,8 @@ function progress(){
  const by=Object.keys(GROUPS).map(g=>[g,sets(week.filter(v=>info(v.x)[0]===g))]).filter(a=>a[1]),gm=Math.max(...by.map(a=>a[1]),1);
  const rec=[...new Set(L.map(v=>v.x))].map(x=>[x,Math.max(...history(x).map(([,v])=>top(v)))]).sort((a,b)=>b[1]-a[1]);
  const days=[...new Set(L.map(v=>v.d))].sort().reverse();
- const acctBlock=`<h2>Cuenta y sesión</h2><div class="card"><p><strong>${esc(session.name)}</strong></p><p class="mut">${esc(session.email||session.id)}</p><div class="row"><button data-syncnow>Sincronizar ranking</button><button data-logout>Cerrar sesión</button></div></div>`;
+ const code=groupCode();
+ const acctBlock=`<h2>Cuenta y sesión</h2><div class="card"><p><strong>${esc(session.name)}</strong></p><p class="mut">${esc(session.email||session.id)}${code?' · Grupo: '+esc(code):' · Sin grupo'}</p><div class="row"><button data-syncnow>Sincronizar ranking</button><button data-logout>Cerrar sesión</button></div></div>`;
  if(!L.length)return`<h1>Progreso</h1><p class="mut">Apunta tu primera serie y aquí verás tus récords, los kilos por semana y el diario de entrenos.</p>${acctBlock}`;
  return `<h1>Progreso</h1><div class="hero"><div class="stats" style="margin:0"><div><b>${days.length}</b><span class="mut">días entrenados</span></div><div><b>${sets(L)}</b><span class="mut">series</span></div><div><b>${kilos(vol(L))}</b><span class="mut">kg en total</span></div></div></div>
  <h2>Kilos por semana</h2><svg viewBox="0 0 340 150" role="img" aria-label="Kilos movidos en las últimas 8 semanas">${per.map((v,i)=>{const h=v/max*96,x=12+i*41;return `<rect x="${x}" y="${122-h}" width="30" height="${h}" rx="4" style="fill:var(--accent)"/>${v?`<text x="${x+15}" y="${116-h}" text-anchor="middle">${v>=1000?fmt(Math.round(v/100)/10)+'k':Math.round(v)}</text>`:''}<text x="${x+15}" y="141" text-anchor="middle">${weeks[i].slice(8)}/${weeks[i].slice(5,7)}</text>`}).join('')}</svg>
@@ -538,6 +589,7 @@ app.addEventListener('submit',e=>{
 app.addEventListener('input',e=>{const t=e.target;
  if(t.id==='kg'||t.id==='reps'){form[t.id]=t.value;$('plates').innerHTML=plates(num(form.kg))}
  else if(t.id==='search'){query=t.value;$('lib').innerHTML=library()}
+ else if(t.id==='joincode'){joinCodeInput=normCode(t.value);t.value=joinCodeInput}
 });
 app.addEventListener('change',e=>{const t=e.target,R=routines().map(r=>({n:r.n,e:[...r.e]}));
  if(t.id==='rex'){rankEx=t.value;render()}
@@ -554,6 +606,14 @@ app.addEventListener('click',async e=>{
    if(hashPin(pin.trim())!==acc.pinHash){say('Clave incorrecta.');return}
   }
   if(acc)loginUser(acc.id,acc.name,acc.email,pin||'');
+ }
+ else if('gencode'in d)generateGroupCode();
+ else if('joincode'in d)joinGroupCode($('joincode')?.value||joinCodeInput);
+ else if('copycode'in d){
+  const c=groupCode();
+  if(!c)return;
+  try{await navigator.clipboard.writeText(c);say('Código '+c+' copiado al portapapeles.')}
+  catch(err){say('Tu código es '+c)}
  }
  else if('syncnow'in d){syncRanking();say('Ranking sincronizado con Firestore.')}
  else if('logout'in d)logoutUser();
@@ -590,6 +650,7 @@ app.addEventListener('click',async e=>{
 function take(entries){
  logs=new Map(entries.filter(([,v])=>valid(v)));
  prefs=entries.find(([k])=>k==='ajustes')?.[1]||{};
+ joinCodeInput=groupCode();
 }
 function useLocal(){
  take([...local.read('pesos',[]),['ajustes',local.read('ajustes',{})]]);
