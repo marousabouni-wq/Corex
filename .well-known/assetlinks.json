@@ -2,7 +2,7 @@
       "relation": ["delegate_permission/common.handle_all_urls"],
       "target": {
         "namespace": "android_app",
-        "package_name": "io.github.marousabouni_wq.twa",
+        "package_name": "io.github.marousabouni_wq.corex",
         "sha256_cert_fingerprints": ["BB:22:8A:81:FD:95:08:53:90:86:E6:AB:3C:EC:C5:31:4B:8B:95:1F:72:2A:01:2C:8C:93:C9:8A:78:91:DF:11"]
       }
     }]
