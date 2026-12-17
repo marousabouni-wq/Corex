@@ -202,7 +202,7 @@ function figure(x,still){
 }
 let guide=null,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let logs=new Map(),prefs={},loaded=false,queue={};
-let session=null,rankingList=[],rankMode='max',rankEx='Press banca',joinCodeInput='';
+let session=null,rankingList=[],rankMode='max',rankEx='Press banca',joinCodeInput='',deferredInstall=null;
 let tab='hoy',current=null,rut=0,editing=false,group='Todos',query='',metric='kg',form={kg:'20',reps:'10'},flash='',dump='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('es-ES',{useGrouping:false});
@@ -235,6 +235,7 @@ const makeCode=()=>{
  return out;
 };
 const groupCode=()=>normCode(prefs.groupCode||'');
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 
 let db=null,rankCol=null,unsubRank=null;
 try{
@@ -513,14 +514,16 @@ function progress(){
  const rec=[...new Set(L.map(v=>v.x))].map(x=>[x,Math.max(...history(x).map(([,v])=>top(v)))]).sort((a,b)=>b[1]-a[1]);
  const days=[...new Set(L.map(v=>v.d))].sort().reverse();
  const code=groupCode();
+ const installBlock=`<h2>App en el móvil</h2><div class="card"><p class="mut">${isStandalone()?'Ya estás usando Mis pesos como app instalada.':'Instala Mis pesos en tu móvil para abrirla sin navegador y con su icono.'}</p>${deferredInstall?'<div class="row"><button class="primary" data-installpwa>Instalar app ahora</button></div>':'<p class="mut" style="margin-top:8px">En Android (Chrome): menú de tres puntos → <strong>Instalar aplicación</strong>. En iPhone (Safari): <strong>Compartir</strong> → <strong>Añadir a pantalla de inicio</strong>.</p>'}</div>`;
  const acctBlock=`<h2>Cuenta y sesión</h2><div class="card"><p><strong>${esc(session.name)}</strong></p><p class="mut">${esc(session.email||session.id)}${code?' · Grupo: '+esc(code):' · Sin grupo'}</p><div class="row"><button data-syncnow>Sincronizar ranking</button><button data-logout>Cerrar sesión</button></div></div>`;
- if(!L.length)return`<h1>Progreso</h1><p class="mut">Apunta tu primera serie y aquí verás tus récords, los kilos por semana y el diario de entrenos.</p>${acctBlock}`;
+ if(!L.length)return`<h1>Progreso</h1><p class="mut">Apunta tu primera serie y aquí verás tus récords, los kilos por semana y el diario de entrenos.</p>${installBlock}${acctBlock}`;
  return `<h1>Progreso</h1><div class="hero"><div class="stats" style="margin:0"><div><b>${days.length}</b><span class="mut">días entrenados</span></div><div><b>${sets(L)}</b><span class="mut">series</span></div><div><b>${kilos(vol(L))}</b><span class="mut">kg en total</span></div></div></div>
  <h2>Kilos por semana</h2><svg viewBox="0 0 340 150" role="img" aria-label="Kilos movidos en las últimas 8 semanas">${per.map((v,i)=>{const h=v/max*96,x=12+i*41;return `<rect x="${x}" y="${122-h}" width="30" height="${h}" rx="4" style="fill:var(--accent)"/>${v?`<text x="${x+15}" y="${116-h}" text-anchor="middle">${v>=1000?fmt(Math.round(v/100)/10)+'k':Math.round(v)}</text>`:''}<text x="${x+15}" y="141" text-anchor="middle">${weeks[i].slice(8)}/${weeks[i].slice(5,7)}</text>`}).join('')}</svg>
  <h2>Series esta semana</h2>${by.map(([g,n])=>`<div class="meter"><span>${g}</span><div><i style="width:${n/gm*100}%;background:${GROUPS[g]}"></i></div><span>${n}</span></div>`).join('')||'<p class="mut">Aún no has entrenado esta semana.</p>'}
  <h2>Récords</h2><div class="list">${rec.map(([x,k])=>`<button class="ex" data-x="${esc(x)}"><i style="background:${color(x)}"></i><span>${esc(x)}</span><span class="num" style="flex:none">${fmt(k)} kg</span></button>`).join('')}</div>
  <h2>Diario</h2>${days.slice(0,30).map(d=>{const l=L.filter(v=>v.d===d);return `<div class="card" style="margin-bottom:8px"><strong>${nice(d)}</strong> <span class="mut">· ${sets(l)} series · ${kilos(vol(l))} kg</span>${l.map(v=>`<p class="mut">${esc(v.x)}: ${v.s.map(s=>fmt(s[0])+'×'+(+s[1])).join(', ')}</p>`).join('')}</div>`}).join('')}
  <h2>Copia de seguridad</h2><button data-copy>Copiar todos mis datos</button>${dump?`<textarea readonly aria-label="Tus datos">${esc(dump)}</textarea>`:''}
+ ${installBlock}
  ${acctBlock}`;
 }
 function detail(){
@@ -615,6 +618,15 @@ app.addEventListener('click',async e=>{
   try{await navigator.clipboard.writeText(c);say('Código '+c+' copiado al portapapeles.')}
   catch(err){say('Tu código es '+c)}
  }
+ else if('installpwa'in d){
+  if(deferredInstall){
+   deferredInstall.prompt();
+   const choice=await deferredInstall.userChoice;
+   deferredInstall=null;
+   if(choice.outcome==='accepted')say('Instalando Mis pesos en el móvil...');
+   render();
+  }
+ }
  else if('syncnow'in d){syncRanking();say('Ranking sincronizado con Firestore.')}
  else if('logout'in d)logoutUser();
  else if(d.rmode){rankMode=d.rmode;render()}
@@ -646,6 +658,16 @@ app.addEventListener('click',async e=>{
   render();
   try{await navigator.clipboard.writeText(dump);const c=app.querySelector('[data-copy]');if(c)c.textContent='Copiado'}catch(e){app.querySelector('textarea')?.select()}
  }
+});
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();
+ deferredInstall=e;
+ if(session&&tab==='pro'&&current===null)render();
+});
+window.addEventListener('appinstalled',()=>{
+ deferredInstall=null;
+ say('Mis pesos instalada en el móvil.');
+ if(session&&tab==='pro'&&current===null)render();
 });
 function take(entries){
  logs=new Map(entries.filter(([,v])=>valid(v)));
