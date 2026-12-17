@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mis-pesos-v2';
+const CACHE_NAME = 'mis-pesos-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icono-180.png'
+  './icono-192.png'
 ];
 
 self.addEventListener('install', event => {
