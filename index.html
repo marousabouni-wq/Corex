@@ -386,7 +386,7 @@ function authScreen(){
  return `<h1>Mis pesos</h1><p class="mut" style="margin-top:6px">Inicia sesión para guardar tu progreso y competir en el ranking con tus amigos.</p>
  <form class="card" id="loginForm" style="margin-top:14px">
   <label class="mut" for="authUser">Usuario o correo electrónico</label>
-  <input id="authUser" type="text" autocomplete="username" placeholder="ej. maruan o correo@ejemplo.com" style="margin-top:4px">
+  <input id="authUser" type="text" autocomplete="username" placeholder="ej. usuario o correo@ejemplo.com" style="margin-top:4px">
   <label class="mut" for="authName" style="display:block;margin-top:10px">Nombre visible en el ranking</label>
   <input id="authName" type="text" maxlength="30" placeholder="Tu nombre" style="margin-top:4px">
   <label class="mut" for="authPin" style="display:block;margin-top:10px">Contraseña o PIN (opcional)</label>
@@ -484,7 +484,7 @@ function rankingView(){
   <label class="mut" for="joincode" style="display:block;margin-top:12px">Unirse al ranking de un amigo</label>
   <div class="row" style="margin-top:4px">
    <input id="joincode" maxlength="16" placeholder="Ej. CRX-7A3K" value="${esc(joinCodeInput)}" style="text-transform:uppercase">
-   <button data-joincode style="flex:0 0 auto">Unirse</button>
+   <button data-joinbtn style="flex:0 0 auto">Unirse</button>
   </div>
  </div>
  ${!code?`<div class="card" style="margin-top:12px"><p class="mut">Pulsa <strong>Generar código</strong> para crear tu grupo e invitar a tus amigos, o escribe el código de un amigo y pulsa <strong>Unirse</strong>.</p></div>`:`
@@ -608,7 +608,7 @@ app.addEventListener('click',async e=>{
   if(acc)loginUser(acc.id,acc.name,acc.email,pin||'');
  }
  else if('gencode'in d)generateGroupCode();
- else if('joincode'in d)joinGroupCode($('joincode')?.value||joinCodeInput);
+ else if('joinbtn'in d)joinGroupCode($('joincode')?.value||joinCodeInput);
  else if('copycode'in d){
   const c=groupCode();
   if(!c)return;
