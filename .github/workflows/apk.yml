@@ -15,9 +15,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: 34.0.0
       - name: Prepare Capacitor project
         run: |
+          set -e
           mkdir -p cap-app/www
           echo "<!doctype html><html><body></body></html>" > cap-app/www/index.html
           cat << 'EOF' > cap-app/capacitor.config.json
@@ -36,7 +41,17 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
           npx cap sync android
+          python3 - << 'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/res/values/styles.xml")
+          if p.exists():
+              txt = p.read_text(encoding="utf-8")
+              txt = txt.replace("Theme.AppCompat.Light.DarkActionBar", "Theme.AppCompat.Light.NoActionBar")
+              txt = txt.replace("Theme.MaterialComponents.DayNight.DarkActionBar", "Theme.MaterialComponents.DayNight.NoActionBar")
+              p.write_text(txt, encoding="utf-8")
+          PY
           cd android
+          chmod +x gradlew
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
